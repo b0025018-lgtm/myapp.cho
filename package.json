@@ -1,0 +1,19 @@
+{
+  "name": "choshux",
+  "private": true,
+  "version": "0.1.0",
+  "description": "飲食店・小売店（10〜30名）向けAIシフト自動作成アプリ",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:schema:local": "npm --workspace=apps/api run db:schema:local",
+    "db:seed:local": "npm --workspace=apps/api run db:seed:local",
+    "db:reset:local": "npm --workspace=apps/api run db:reset:local"
+  }
+}

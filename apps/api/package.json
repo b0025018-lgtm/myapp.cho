@@ -1,0 +1,23 @@
+{
+  "name": "@choshux/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "db:schema:local": "wrangler d1 execute choshux-db --local --file=../../db/schema.sql",
+    "db:seed:local": "wrangler d1 execute choshux-db --local --file=../../db/seed.sql",
+    "db:reset:local": "wrangler d1 execute choshux-db --local --file=../../db/schema.sql && wrangler d1 execute choshux-db --local --file=../../db/seed.sql"
+  },
+  "dependencies": {
+    "@choshux/shared": "*",
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "wrangler": "^4.98.0"
+  }
+}

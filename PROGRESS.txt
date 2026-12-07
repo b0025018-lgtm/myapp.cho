@@ -1,0 +1,123 @@
+================================================================================
+Choshux（AIシフト自動作成アプリ）進捗・引き継ぎ管理ファイル
+================================================================================
+最終更新日: 2026-12-07
+現在のフェーズ: 第1回〜第5回（全機能実装）完了
+
+--------------------------------------------------------------------------------
+1. AIアシスタントへのルール（毎回必ず最初に読むこと）
+--------------------------------------------------------------------------------
+1. ユーザーは非エンジニアです。技術用語はできるだけ使わず、分かりやすい日本語で
+   説明してください（コマンド実行や検証も原則AI側で行う）。
+2. 作業を始める前に必ずこのファイルを読み、「現在の進捗」「決定事項」
+   「実装済み機能」を把握してください。
+3. 全体は5回程度のやり取りを想定していますが、ユーザーの要望や質問に合わせて
+   順番や内容を柔軟に変更して構いません。
+4. 作業が完了したら、必ずこのファイルのチェック状態・実装済み一覧・履歴・
+   次回の予定を最新状態に書き換えてください。
+5. D1に保存するスタッフ個人名（display_name）は画面表示専用とし、
+   Gemini APIへ送信する際は匿名ID（staff_01等）のみを使う方針を維持してください。
+
+--------------------------------------------------------------------------------
+2. アプリの目的と構成（決まっている前提）
+--------------------------------------------------------------------------------
+- 対象: 飲食店・小売店（スタッフ10〜30名規模）
+- 構成:
+  - 画面（フロントエンド）: React + Vite + TypeScript + Tailwind CSS（Cloudflare Pages）
+  - サーバー（API）      : Hono + TypeScript（Cloudflare Workers）
+  - データベース         : Cloudflare D1（SQLite）
+  - AI                   : Gemini API 無料枠（gemini-3.5-flash 想定）
+- テスト店舗データ:
+  - 店舗: store_01（ビストロ・チョシュクス 渋谷店 / 10:00〜23:00）
+  - スタッフ: 10名（staff_01 〜 staff_10）
+  - テスト対象週: 2026-12-14（月）〜 2026-12-20（日）
+
+--------------------------------------------------------------------------------
+3. 5回分の進め方チェックリスト（※要望に応じて柔軟に変更OK）
+--------------------------------------------------------------------------------
+[x] 第1回: 土台とデータベースの作成（完了）
+    - プロジェクト構成一式、wrangler.toml、D1用 schema.sql、飲食店10名分 seed.sql
+    - Hono APIとReact画面の最小構成、ローカルD1へのデータ投入とビルド確認
+
+[x] 第2回: バックエンド基本API・認証スタブ・匿名化ヘルパー（完了）
+    - 認証スタブ（src/middleware/auth.ts）: access_token によるスタッフ特定・差し替え可能な認証プロバイダ設計・管理者認証スタブ
+    - D1基本CRUD: 店舗・スタッフ設定の保存取得、希望シフト登録・提出フラグ更新、シフト手動修正・最終確定（is_confirmed）API
+    - 匿名化ヘルパー（src/utils/anonymizer.ts）: 実名(display_name)・時給・トークンを除外し、staff_idとスキル・希望時間のみに変換
+
+[x] 第3回: Gemini API連携（3種）＆労務チェックロジック（完了）
+    - 自然文メモ構造化API（POST /api/requests/parse-memo）: 空メモ時はAPIを呼ばず節約
+    - シフト自動生成API（POST /api/shifts/generate）: 月次等も7日(1週間)チャンクに分割して順次Gemini呼び出し
+    - 代打候補抽出・募集文面作成API（POST /api/shifts/find-substitute）: 欠勤枠適合スタッフの抽出と募集文面生成
+    - 労務チェック・休憩確定ロジック（src/services/compliance.ts）: 法定休憩（6h超45分・8h超60分）自動付与、週40h超過・個別週上限・連勤・扶養枠超過・枠不足アラート付与
+
+[x] 第4回: スタッフ用サイト（/staff 配下）の実装（完了）
+    - スマホ完結・管理者メニューや他スタッフ情報を一切表示/取得しない独立UI（StaffLayout / StaffApp）
+    - /staff/request: 日ごとの 〇 / ▲(時間指定ピッカー) / × と自由メモ入力、メモ入力時のみ parse-memo API 呼び出し
+    - 提出前プレビュー（仮シフト確認）: 出勤可能日カレンダー＋AI解釈メモ表示、「OK（提出する）」で提出完了
+    - /staff/confirmed: 店長が確定した自分のシフト一覧・合計予定実働時間の閲覧画面
+
+[x] 第5回: 店長用サイト（/manager 配下）の実装（完了）
+    - スマホ・PC両対応の管理UI（ManagerLayout / ManagerApp）
+    - /manager/dashboard: 提出状況一覧と、ワンタップコピー可能な「LINE貼付用の募集文面＆スタッフ個別URL一覧」
+    - /manager/settings: 営業時間、曜日・時間帯別の必要人数＆必須スキルタグ、スタッフ情報の設定
+    - /manager/shifts: 週次/月次AIシフト生成、労務アラート（休憩・週上限・扶養枠・連勤）確認、手動微調整、「OK」で最終確定
+    - /manager/substitute: 確定シフトから欠勤枠を選び、AIで代打候補者と募集文面を生成（ワンタップコピー付き）してシフト差し替え
+
+--------------------------------------------------------------------------------
+4. 現在のファイル構成と状態（AI引き継ぎ用メモ）
+--------------------------------------------------------------------------------
+- ルート設定     : package.json / README.md / PROGRESS.txt
+- 共通型定義     : packages/shared/src/index.ts
+- DB定義・初期値 : db/schema.sql（4テーブル） / db/seed.sql（1店舗+10名+70希望+8シフト）
+- Workers API    : apps/api/wrangler.toml
+                   apps/api/src/index.ts
+                   apps/api/src/types.ts
+                   apps/api/src/middleware/auth.ts（access_token 認証スタブ / OTP差し替え設計）
+                   apps/api/src/utils/anonymizer.ts（実名・時給除外ヘルパー）
+                   apps/api/src/utils/validators.ts（時刻・日付・休憩時間チェック等）
+                   apps/api/src/routes/stores.ts / staff.ts / requests.ts / shifts.ts / ai.ts
+                   apps/api/src/services/gemini.ts（Gemini Structured Outputs クライアント）
+                   apps/api/src/services/compliance.ts（法定休憩付与・週40h/連勤/扶養枠/代打候補評価）
+                   ※実装済みAPI:
+                     GET  /api/health
+                     GET/POST/PUT /api/stores, /api/stores/:storeId
+                     GET  /api/stores/:storeId/ai-context（匿名化コンテキスト確認用）
+                     GET/POST/PUT/DELETE /api/stores/:storeId/staff（トークン再発行含む）
+                     GET/PUT /api/me, /api/me/requests, PATCH /api/me/requests/submit, GET /api/me/shifts
+                     GET/PUT /api/stores/:storeId/requests, PATCH /api/stores/:storeId/requests/submit
+                     GET/POST/PATCH/DELETE /api/stores/:storeId/shifts, PATCH .../confirm
+                     POST /api/requests/parse-memo（空メモ時スキップ）
+                     POST /api/shifts/generate（7日チャンク分割・労務チェック付き）
+                     POST /api/shifts/find-substitute（代打抽出・募集文面生成）
+- フロント画面   : apps/web/src/App.tsx（ルーティング＆ポータル画面）
+                   apps/web/src/lib/staffApi.ts / managerApi.ts / dateUtils.ts
+                   apps/web/src/components/staff/StaffApp.tsx / StaffLayout.tsx（スタッフ専用スマホシェル）
+                   apps/web/src/pages/staff/StaffRequestPage.tsx / StaffConfirmedPage.tsx
+                   apps/web/src/components/manager/ManagerApp.tsx / ManagerLayout.tsx（店長用スマホ・PC両対応シェル）
+                   apps/web/src/pages/manager/ManagerDashboardPage.tsx / ManagerSettingsPage.tsx
+                   apps/web/src/pages/manager/ManagerShiftsPage.tsx / ManagerSubstitutePage.tsx
+- 未設定項目     : apps/api/.dev.vars（実際にGeminiを動かす際に GEMINI_API_KEY を設定する）
+
+--------------------------------------------------------------------------------
+5. 進捗ログ・ユーザーからの変更要望メモ
+--------------------------------------------------------------------------------
+- 2026-12-07 (第1回完了):
+  - wrangler.toml、db/schema.sql、db/seed.sql、Hono API、React+Tailwind初期画面を作成。
+  - ローカルD1へスキーマ・テストデータ投入済み（stores:1, staff:10, shift_requests:70, shifts:8）。
+  - typecheck / vite build / wrangler deploy --dry-run の成功を確認済み。
+- 2026-12-07 (第2回完了):
+  - 認証ミドルウェア（src/middleware/auth.ts）、D1基本CRUDルート（stores / staff / requests / shifts）、
+    AI向け匿名化ヘルパー（src/utils/anonymizer.ts）を実装。
+  - ローカルD1に対して wrangler dev 経由で全APIの結合テスト（認証・希望提出・シフト確定・匿名化検証）を実施し成功を確認済み。
+- 2026-12-07 (第3回完了):
+  - Gemini Structured Outputs クライアント（src/services/gemini.ts）、労務チェックエンジン（src/services/compliance.ts）、
+    AI連携3API（src/routes/ai.ts）を実装。
+  - 実名・時給・トークンがGeminiへ送信されないガード（assertNoSensitiveDataForAi）と7日チャンク分割、
+    TS側での法定休憩自動付与・週40h/扶養枠/連勤アラート付与をユニットテスト＆wrangler devで確認済み。
+- 2026-12-07 (第4回完了):
+  - スタッフ用モバイルUI（/staff/request, /staff/confirmed）を実装。
+  - 管理者メニューや他スタッフ情報へのアクセスが一切ないこと、Vite + wrangler dev 経由での認証・希望取得・確定シフト取得を確認済み。
+- 2026-12-07 (第5回完了):
+  - 店長用UI（/manager/dashboard, /manager/settings, /manager/shifts, /manager/substitute）をスマホ・PC両対応で実装。
+  - typecheck / build / wrangler deploy --dry-run、および店長側でのシフト一括確定→スタッフ側 /staff/confirmed への反映までの疎通を確認済み。
+================================================================================
