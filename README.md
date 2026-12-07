@@ -55,10 +55,13 @@ npm run dev:api
 npm run dev:web
 ```
 
-## 本番 D1 作成とデプロイ手順
+## 本番 D1 作成とデプロイ手順（1プロジェクト統合構成）
 
-1. D1 データベースを作成し、出力された `database_id` を [apps/api/wrangler.toml](./apps/api/wrangler.toml) に反映する:
+ルート直下の [wrangler.jsonc](./wrangler.jsonc) により、フロントエンド画面（`apps/web/dist`）とバックエンドAPI（`apps/api`）を **1つの Cloudflare Workers プロジェクト** としてまとめて公開できます。
+
+1. Cloudflare にログインして D1 データベースを作成し、出力された `database_id` を [wrangler.jsonc](./wrangler.jsonc) に反映する:
    ```bash
+   npx wrangler login
    npx wrangler d1 create choshux-db
    ```
 2. 本番 D1 へスキーマ・シードを適用:
@@ -66,13 +69,12 @@ npm run dev:web
    npx wrangler d1 execute choshux-db --remote --file=db/schema.sql
    npx wrangler d1 execute choshux-db --remote --file=db/seed.sql
    ```
-3. Gemini API キーを Workers シークレットとして登録:
+3. シークレット（Gemini APIキー・店長用認証キー）を登録:
    ```bash
-   npx wrangler secret put GEMINI_API_KEY --config apps/api/wrangler.toml
+   npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put ADMIN_API_KEY
    ```
-4. Workers API / Pages フロントエンドをデプロイ:
+4. Workers へデプロイ（または Cloudflare 管理画面から GitHub リポジトリをインポートし、ビルドコマンド `npm run build`・デプロイコマンド `npx wrangler deploy` を設定）:
    ```bash
-   npm --workspace=apps/api run deploy
-   npm --workspace=apps/web run build
-   npx wrangler pages deploy apps/web/dist --project-name=choshux
+   npm run deploy
    ```
