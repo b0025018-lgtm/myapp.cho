@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "choshux",
+  "name": "myapp-cho",
   "main": "apps/api/src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -21,7 +21,7 @@
     {
       "binding": "DB",
       "database_name": "choshux-db",
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "892b292c-128e-449d-9fe4-654abfb34431"
     }
   ]
 }
